@@ -12,7 +12,6 @@ export const IngestionErrorCode = {
   FILE_MISSING: 'FILE_MISSING',
   PROCESSING_FAILED: 'PROCESSING_FAILED',
   PROCESSING_TIMEOUT: 'PROCESSING_TIMEOUT',
-  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
 } as const;
 export type IngestionErrorCode = (typeof IngestionErrorCode)[keyof typeof IngestionErrorCode];
 
@@ -26,7 +25,6 @@ export const USER_MESSAGES: Record<IngestionErrorCode, string> = {
   FILE_MISSING: 'The uploaded file could not be found. Please upload it again.',
   PROCESSING_FAILED: "We couldn't process this document. Please try uploading it again.",
   PROCESSING_TIMEOUT: 'Processing took too long and was stopped. Please try again.',
-  NOT_IMPLEMENTED: 'Document processing is not available yet.',
 };
 
 /** Retrying cannot help (bad input). Fails the version immediately, without further attempts. */

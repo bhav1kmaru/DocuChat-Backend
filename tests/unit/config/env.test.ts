@@ -15,7 +15,13 @@ describe('loadConfig', () => {
     expect(c.port).toBe(3000);
     expect(c.openai.embeddingModel).toBe('text-embedding-3-small');
     expect(c.openai.embeddingDimensions).toBe(1536);
-    expect(c.chunking).toEqual({ chunkSizeTokens: 700, chunkOverlapTokens: 100, tableMaxTokens: 1000 });
+    expect(c.chunking).toEqual({
+      chunkSizeTokens: 700,
+      chunkOverlapTokens: 100,
+      tableMaxTokens: 1000,
+      maxChunksPerVersion: 5000,
+    });
+    expect(c.openai).toMatchObject({ embedBatchSize: 100, embedTimeoutMs: 30_000, embedMaxRetries: 3 });
     expect(c.rag.minSimilarity).toBe(0.3);
     expect(c.corsOrigins).toEqual(['http://localhost:5173']);
     expect(Object.isFrozen(c)).toBe(true);

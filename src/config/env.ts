@@ -45,7 +45,9 @@ const EnvSchema = z
     OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
     EMBEDDING_DIMENSIONS: z.coerce.number().int().default(1536),
     OPENAI_CHAT_TIMEOUT_MS: int(60_000, 1000),
-    OPENAI_EMBED_BATCH_SIZE: int(100, 1),
+    OPENAI_EMBED_BATCH_SIZE: int(100, 1, 2048),
+    OPENAI_EMBED_TIMEOUT_MS: int(30_000, 1000),
+    OPENAI_EMBED_MAX_RETRIES: int(3, 0, 10),
 
     STORAGE_DRIVER: z.enum(['local']).default('local'),
     STORAGE_ROOT: z.string().default('./data/uploads'),
@@ -61,6 +63,8 @@ const EnvSchema = z
     CHUNK_SIZE_TOKENS: int(700, 200, 2000),
     CHUNK_OVERLAP_TOKENS: int(100, 0),
     TABLE_MAX_TOKENS: int(1000, 200, 4000),
+    /** Cost and time guard: a version producing more chunks fails with DOCUMENT_TOO_COMPLEX. */
+    MAX_CHUNKS_PER_VERSION: int(5000, 1),
 
     INGESTION_CONCURRENCY: int(2, 1),
     INGESTION_TIMEOUT_MS: int(600_000, 1000),
@@ -158,6 +162,8 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       embeddingDimensions: e.EMBEDDING_DIMENSIONS,
       chatTimeoutMs: e.OPENAI_CHAT_TIMEOUT_MS,
       embedBatchSize: e.OPENAI_EMBED_BATCH_SIZE,
+      embedTimeoutMs: e.OPENAI_EMBED_TIMEOUT_MS,
+      embedMaxRetries: e.OPENAI_EMBED_MAX_RETRIES,
     },
     storage: { driver: e.STORAGE_DRIVER, root: e.STORAGE_ROOT, uploadTmpDir: e.UPLOAD_TMP_DIR },
     upload: {
@@ -170,6 +176,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       chunkSizeTokens: e.CHUNK_SIZE_TOKENS,
       chunkOverlapTokens: e.CHUNK_OVERLAP_TOKENS,
       tableMaxTokens: e.TABLE_MAX_TOKENS,
+      maxChunksPerVersion: e.MAX_CHUNKS_PER_VERSION,
     },
     ingestion: {
       concurrency: e.INGESTION_CONCURRENCY,

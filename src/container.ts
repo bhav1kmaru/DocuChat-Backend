@@ -1,5 +1,6 @@
 import type { AppConfig } from './config/env.js';
 import { createPool, type Pool } from './infrastructure/db/pool.js';
+import { OpenAIEmbeddingClient, type EmbeddingClient } from './infrastructure/openai/embeddingClient.js';
 import { createIngestionQueue, type IngestionQueue } from './infrastructure/queue/ingestionQueue.js';
 import { createRedis, type Redis } from './infrastructure/redis/client.js';
 import { createStorage } from './infrastructure/storage/index.js';
@@ -10,9 +11,12 @@ import { TokenService } from './modules/auth/tokens.js';
 import { DeletionService } from './modules/documents/deletion.service.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
 import { VersionActivationService } from './modules/documents/versionActivation.service.js';
+import { getTokenizer, type Tokenizer } from './modules/ingestion/chunking/tokenizer.js';
+import { DocumentProcessor } from './modules/ingestion/documentProcessor.js';
+import { Embedder } from './modules/ingestion/embedder.js';
 import { DocumentExtractor } from './modules/ingestion/extractor.js';
 import { IngestionPipeline } from './modules/ingestion/ingestion.pipeline.js';
-import { UnavailableProcessor, type VersionProcessor } from './modules/ingestion/processor.js';
+import type { VersionProcessor } from './modules/ingestion/processor.js';
 import { Reconciler } from './modules/maintenance/reconciler.js';
 import { StorageCleanup } from './modules/maintenance/storageCleanup.js';
 import { createLogger, type Logger } from './shared/logger.js';
@@ -28,6 +32,8 @@ export interface Container {
   redis: Redis;
   storage: StorageProvider;
   ingestionQueue: IngestionQueue;
+  embeddingClient: EmbeddingClient;
+  tokenizer: Tokenizer;
   tokens: TokenService;
   authService: AuthService;
   documentsService: DocumentsService;
@@ -46,6 +52,7 @@ export interface ContainerOverrides {
   hasher?: PasswordHasher;
   storage?: StorageProvider;
   ingestionQueue?: IngestionQueue;
+  embeddingClient?: EmbeddingClient;
   processor?: VersionProcessor;
 }
 
@@ -73,6 +80,17 @@ export function createContainer(
       backoffMs: config.ingestion.backoffMs,
     });
 
+  const embeddingClient =
+    overrides.embeddingClient ??
+    new OpenAIEmbeddingClient({
+      apiKey: config.openai.apiKey,
+      model: config.openai.embeddingModel,
+      dimensions: config.openai.embeddingDimensions,
+      timeoutMs: config.openai.embedTimeoutMs,
+      maxRetries: config.openai.embedMaxRetries,
+    });
+  const tokenizer = getTokenizer();
+
   const tokens = new TokenService(config.auth);
   const authService = new AuthService(pool, overrides.hasher ?? createArgon2Hasher(), tokens, logger);
   const storageCleanup = new StorageCleanup(pool, storage, logger);
@@ -85,13 +103,17 @@ export function createContainer(
     pdfParseTimeoutMs: config.parsing.pdfTimeoutMs,
     pdfParseMaxMemoryMb: config.parsing.pdfMaxMemoryMb,
   });
-  const ingestionPipeline = new IngestionPipeline(
-    pool,
-    overrides.processor ?? new UnavailableProcessor(),
-    versionActivation,
-    logger,
-    { timeoutMs: config.ingestion.timeoutMs },
-  );
+  const processor =
+    overrides.processor ??
+    new DocumentProcessor(
+      extractor,
+      tokenizer,
+      new Embedder(embeddingClient, { batchSize: config.openai.embedBatchSize }),
+      config.chunking,
+    );
+  const ingestionPipeline = new IngestionPipeline(pool, processor, versionActivation, logger, {
+    timeoutMs: config.ingestion.timeoutMs,
+  });
   const { timeoutMs, maxAttempts, backoffMs } = config.ingestion;
   const reconciler = new Reconciler(pool, ingestionQueue, storageCleanup, logger, {
     pendingReenqueueAfterMs: config.maintenance.pendingReenqueueAfterMs,
@@ -107,6 +129,8 @@ export function createContainer(
     redis,
     storage,
     ingestionQueue,
+    embeddingClient,
+    tokenizer,
     tokens,
     authService,
     documentsService,

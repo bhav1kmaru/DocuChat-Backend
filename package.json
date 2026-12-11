@@ -39,6 +39,7 @@
     "js-tiktoken": "^1.0.21",
     "multer": "^2.5.0",
     "node-pg-migrate": "^9.0.1",
+    "openai": "^7.72.0",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "pgvector": "^0.3.1",
