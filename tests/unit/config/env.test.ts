@@ -57,6 +57,12 @@ describe('loadConfig', () => {
     );
   });
 
+  it('bounds chunk and table sizes well below the embedding input limit', () => {
+    expect(() => loadConfig({ ...base, CHUNK_SIZE_TOKENS: '5000' })).toThrow(/CHUNK_SIZE_TOKENS/);
+    expect(() => loadConfig({ ...base, CHUNK_SIZE_TOKENS: '50' })).toThrow(/CHUNK_SIZE_TOKENS/);
+    expect(() => loadConfig({ ...base, TABLE_MAX_TOKENS: '9000' })).toThrow(/TABLE_MAX_TOKENS/);
+  });
+
   it('requires secure cookies in production', () => {
     expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/COOKIE_SECURE/);
     expect(() => loadConfig({ ...base, NODE_ENV: 'production', COOKIE_SECURE: 'true' })).not.toThrow();

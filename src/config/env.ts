@@ -12,7 +12,8 @@ const csv = z.string().transform((s) =>
     .filter(Boolean),
 );
 
-const int = (def: number, min = 0) => z.coerce.number().int().min(min).default(def);
+const int = (def: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+  z.coerce.number().int().min(min).max(max).default(def);
 const num = (def: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   z.coerce.number().min(min).max(max).default(def);
 const bool = (def: boolean) => z.stringbool().default(def);
@@ -55,9 +56,11 @@ const EnvSchema = z
     PDF_PARSE_TIMEOUT_MS: int(120_000, 100),
     PDF_PARSE_MAX_MEMORY_MB: int(512, 64),
 
-    CHUNK_SIZE_TOKENS: int(700, 100),
+    // Upper bounds keep every chunk (plus its contextual header) far below the embedding model's
+    // 8191-token input limit.
+    CHUNK_SIZE_TOKENS: int(700, 200, 2000),
     CHUNK_OVERLAP_TOKENS: int(100, 0),
-    TABLE_MAX_TOKENS: int(1000, 100),
+    TABLE_MAX_TOKENS: int(1000, 200, 4000),
 
     INGESTION_CONCURRENCY: int(2, 1),
     INGESTION_TIMEOUT_MS: int(600_000, 1000),

@@ -2,7 +2,7 @@
   "name": "docuchat-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "ViralLens \u00c3\u00a2\u00e2\u201a\u00ac\u00e2\u20ac\u0153 Chat With Your Documents (backend API + ingestion worker)",
+  "description": "ViralLens Ã¢â‚¬â€œ Chat With Your Documents (backend API + ingestion worker)",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
@@ -36,6 +36,7 @@
     "helmet": "^9.0.0",
     "ioredis": "^6.1.1",
     "jose": "^6.3.1",
+    "js-tiktoken": "^1.0.21",
     "multer": "^2.5.0",
     "node-pg-migrate": "^9.0.1",
     "pdfjs-dist": "^6.5.438",
