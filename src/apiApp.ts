@@ -3,9 +3,12 @@ import { createApp } from './app.js';
 import type { Container } from './container.js';
 import { translatePgError } from './infrastructure/db/pgErrors.js';
 import { requireAuth } from './middleware/auth.js';
-import { byEmail, byIp, createRateLimiter } from './middleware/rateLimit.js';
+import { byEmail, byIp, byUser, createRateLimiter } from './middleware/rateLimit.js';
+import { createSingleFileUpload, translateUploadError } from './middleware/upload.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { DocumentsController } from './modules/documents/documents.controller.js';
+import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 
 const MINUTE = 60_000;
 
@@ -35,6 +38,14 @@ export function buildApiApp(c: Container): Express {
     message: 'Too many login attempts for this account, please try again later',
   });
 
+  const uploadLimiter = createRateLimiter(redis, {
+    name: 'upload',
+    windowMs: 60 * MINUTE,
+    limit: config.rateLimit.uploadPerHour,
+    key: byUser,
+    message: 'Upload limit reached, please try again later',
+  });
+
   return createApp({
     config,
     logger: c.logger,
@@ -53,7 +64,19 @@ export function buildApiApp(c: Container): Express {
           emailLimiter: loginEmailLimiter,
         }),
       },
+      {
+        path: '/documents',
+        router: createDocumentsRouter({
+          controller: new DocumentsController(c.documentsService, c.deletionService),
+          requireAuth: auth,
+          upload: createSingleFileUpload({
+            tmpDir: config.storage.uploadTmpDir,
+            maxBytes: config.upload.maxBytes,
+          }),
+          uploadLimiter,
+        }),
+      },
     ],
-    errorTranslators: [translatePgError],
+    errorTranslators: [translatePgError, translateUploadError],
   });
 }

@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { buildApiApp } from '../../src/apiApp.js';
@@ -19,7 +22,11 @@ export async function createTestApp(
   overrides: ContainerOverrides = {},
 ): Promise<TestApp> {
   await getTestPool(); // ensures migrations ran
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'docuchat-test-'));
   const config = testConfig({
+    STORAGE_ROOT: path.join(dataDir, 'uploads'),
+    UPLOAD_TMP_DIR: path.join(dataDir, 'tmp'),
+    RATE_LIMIT_UPLOAD_PER_HOUR: '1000',
     RATE_LIMIT_AUTH_PER_MIN: '1000',
     RATE_LIMIT_GLOBAL_PER_MIN: '10000',
     ...envOverrides,
