@@ -1,6 +1,6 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express, type Router } from 'express';
+import express, { type Express, type RequestHandler, type Router } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { AppConfig } from './config/env.js';
@@ -16,6 +16,8 @@ export interface AppDeps {
   logger: Logger;
   /** Named readiness probes (db, redis). Each must resolve quickly or reject. */
   readinessChecks: Record<string, HealthCheck>;
+  /** Applied to every /api/v1 route before feature routers (e.g. the global rate limiter). */
+  globalMiddleware?: RequestHandler[];
   /** Feature routers mounted under /api/v1. */
   apiRouters?: Array<{ path: string; router: Router }>;
   errorTranslators?: ErrorTranslator[];
@@ -80,6 +82,7 @@ export function createApp(deps: AppDeps): Express {
     res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'unavailable', checks });
   });
 
+  if (deps.globalMiddleware?.length) app.use('/api/v1', ...deps.globalMiddleware);
   for (const { path, router } of deps.apiRouters ?? []) {
     app.use(`/api/v1${path}`, router);
   }

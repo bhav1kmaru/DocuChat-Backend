@@ -1,7 +1,6 @@
-import { createApp } from './app.js';
+import { buildApiApp } from './apiApp.js';
 import { loadConfig } from './config/env.js';
 import { createContainer } from './container.js';
-import { translatePgError } from './infrastructure/db/pgErrors.js';
 import { loadDotEnv } from './shared/utils/loadDotEnv.js';
 
 loadDotEnv();
@@ -9,15 +8,7 @@ const config = loadConfig();
 const container = createContainer(config, 'api');
 const { logger } = container;
 
-const app = createApp({
-  config,
-  logger,
-  readinessChecks: {
-    db: () => container.pool.query('SELECT 1'),
-    redis: () => container.redis.ping(),
-  },
-  errorTranslators: [translatePgError],
-});
+const app = buildApiApp(container);
 
 const server = app.listen(config.port, () => {
   logger.info({ port: config.port, env: config.env }, 'api listening');
