@@ -1,0 +1,100 @@
+name: docuchat
+
+x-app: &app
+  build: .
+  image: docuchat-backend:local
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgres://docuchat:docuchat@postgres:5432/docuchat
+    REDIS_URL: redis://redis:6379
+    STORAGE_ROOT: /app/data/uploads
+    UPLOAD_TMP_DIR: /app/data/tmp
+  volumes:
+    - uploads:/app/data # shared by api + worker (local storage driver)
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: docuchat
+      POSTGRES_PASSWORD: docuchat
+      POSTGRES_DB: docuchat
+    ports: ['${POSTGRES_HOST_PORT:-5434}:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U docuchat -d docuchat']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # BullMQ requires noeviction: evicting queue keys would silently lose jobs.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['${REDIS_HOST_PORT:-6379}:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    profiles: [app]
+    command: ['node', 'dist/scripts/migrate.js', 'up']
+    restart: 'no'
+
+  api:
+    <<: *app
+    profiles: [app]
+    command: ['node', 'dist/server.js']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports: ['${API_HOST_PORT:-3000}:3000']
+
+  worker:
+    <<: *app
+    profiles: [app]
+    command: ['node', 'dist/worker.js']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Ephemeral databases for integration tests: `docker compose --profile test up -d`
+  postgres-test:
+    image: pgvector/pgvector:pg16
+    profiles: [test]
+    environment:
+      POSTGRES_USER: docuchat
+      POSTGRES_PASSWORD: docuchat
+      POSTGRES_DB: docuchat_test
+    ports: ['${POSTGRES_TEST_HOST_PORT:-5433}:5432']
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U docuchat -d docuchat_test']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis-test:
+    image: redis:7-alpine
+    profiles: [test]
+    command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory-policy', 'noeviction']
+    ports: ['${REDIS_TEST_HOST_PORT:-6380}:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:
