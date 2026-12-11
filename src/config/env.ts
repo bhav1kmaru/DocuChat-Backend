@@ -60,6 +60,10 @@ const EnvSchema = z
     INGESTION_CONCURRENCY: int(2, 1),
     INGESTION_TIMEOUT_MS: int(600_000, 1000),
     INGESTION_MAX_ATTEMPTS: int(3, 1),
+    INGESTION_BACKOFF_MS: int(10_000, 0),
+    RECONCILE_INTERVAL_MS: int(300_000, 1000),
+    PENDING_REENQUEUE_AFTER_MS: int(120_000, 0),
+    STREAMING_STALE_AFTER_MS: int(300_000, 1000),
 
     RAG_CANDIDATE_K: int(20, 1),
     RAG_MAX_CONTEXT_CHUNKS: int(8, 1),
@@ -165,6 +169,12 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       concurrency: e.INGESTION_CONCURRENCY,
       timeoutMs: e.INGESTION_TIMEOUT_MS,
       maxAttempts: e.INGESTION_MAX_ATTEMPTS,
+      backoffMs: e.INGESTION_BACKOFF_MS,
+    },
+    maintenance: {
+      reconcileIntervalMs: e.RECONCILE_INTERVAL_MS,
+      pendingReenqueueAfterMs: e.PENDING_REENQUEUE_AFTER_MS,
+      streamingStaleAfterMs: e.STREAMING_STALE_AFTER_MS,
     },
     rag: {
       candidateK: e.RAG_CANDIDATE_K,

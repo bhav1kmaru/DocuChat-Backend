@@ -181,6 +181,8 @@ describe('POST /documents', () => {
       {
         ingestionQueue: {
           enqueue: () => Promise.reject(new Error('redis down')),
+          ensureEnqueued: () => Promise.reject(new Error('redis down')),
+          getState: () => Promise.resolve(undefined),
           remove: () => Promise.resolve(),
           close: () => Promise.resolve(),
         },

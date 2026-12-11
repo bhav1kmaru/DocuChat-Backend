@@ -9,6 +9,10 @@ import { createArgon2Hasher, type PasswordHasher } from './modules/auth/password
 import { TokenService } from './modules/auth/tokens.js';
 import { DeletionService } from './modules/documents/deletion.service.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
+import { VersionActivationService } from './modules/documents/versionActivation.service.js';
+import { IngestionPipeline } from './modules/ingestion/ingestion.pipeline.js';
+import { UnavailableProcessor, type VersionProcessor } from './modules/ingestion/processor.js';
+import { Reconciler } from './modules/maintenance/reconciler.js';
 import { StorageCleanup } from './modules/maintenance/storageCleanup.js';
 import { createLogger, type Logger } from './shared/logger.js';
 
@@ -28,6 +32,9 @@ export interface Container {
   documentsService: DocumentsService;
   deletionService: DeletionService;
   storageCleanup: StorageCleanup;
+  versionActivation: VersionActivationService;
+  ingestionPipeline: IngestionPipeline;
+  reconciler: Reconciler;
   close(): Promise<void>;
 }
 
@@ -37,6 +44,7 @@ export interface ContainerOverrides {
   hasher?: PasswordHasher;
   storage?: StorageProvider;
   ingestionQueue?: IngestionQueue;
+  processor?: VersionProcessor;
 }
 
 export function createContainer(
@@ -57,13 +65,32 @@ export function createContainer(
 
   const storage = overrides.storage ?? createStorage(config);
   const ingestionQueue =
-    overrides.ingestionQueue ?? createIngestionQueue(redis, { attempts: config.ingestion.maxAttempts });
+    overrides.ingestionQueue ??
+    createIngestionQueue(redis, {
+      attempts: config.ingestion.maxAttempts,
+      backoffMs: config.ingestion.backoffMs,
+    });
 
   const tokens = new TokenService(config.auth);
   const authService = new AuthService(pool, overrides.hasher ?? createArgon2Hasher(), tokens, logger);
   const storageCleanup = new StorageCleanup(pool, storage, logger);
   const documentsService = new DocumentsService(pool, storage, ingestionQueue, logger);
   const deletionService = new DeletionService(pool, storageCleanup, ingestionQueue, logger);
+  const versionActivation = new VersionActivationService(pool, storageCleanup, logger);
+  const ingestionPipeline = new IngestionPipeline(
+    pool,
+    overrides.processor ?? new UnavailableProcessor(),
+    versionActivation,
+    logger,
+    { timeoutMs: config.ingestion.timeoutMs },
+  );
+  const { timeoutMs, maxAttempts, backoffMs } = config.ingestion;
+  const reconciler = new Reconciler(pool, ingestionQueue, storageCleanup, logger, {
+    pendingReenqueueAfterMs: config.maintenance.pendingReenqueueAfterMs,
+    processingStaleAfterMs: timeoutMs + 5 * 60_000,
+    processingHardLimitMs: timeoutMs * maxAttempts + backoffMs * 2 ** maxAttempts + 10 * 60_000,
+    streamingStaleAfterMs: config.maintenance.streamingStaleAfterMs,
+  });
 
   return {
     config,
@@ -77,6 +104,9 @@ export function createContainer(
     documentsService,
     deletionService,
     storageCleanup,
+    versionActivation,
+    ingestionPipeline,
+    reconciler,
     async close() {
       await ingestionQueue.close().catch(() => undefined);
       await Promise.allSettled([pool.end(), redis.quit()]);
