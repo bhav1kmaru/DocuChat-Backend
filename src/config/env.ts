@@ -52,6 +52,8 @@ const EnvSchema = z
     MAX_UPLOAD_BYTES: int(25 * 1024 * 1024, 1),
     MAX_PDF_PAGES: int(500, 1),
     MIN_EXTRACTED_CHARS: int(50, 0),
+    PDF_PARSE_TIMEOUT_MS: int(120_000, 100),
+    PDF_PARSE_MAX_MEMORY_MB: int(512, 64),
 
     CHUNK_SIZE_TOKENS: int(700, 100),
     CHUNK_OVERLAP_TOKENS: int(100, 0),
@@ -160,6 +162,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       maxPdfPages: e.MAX_PDF_PAGES,
       minExtractedChars: e.MIN_EXTRACTED_CHARS,
     },
+    parsing: { pdfTimeoutMs: e.PDF_PARSE_TIMEOUT_MS, pdfMaxMemoryMb: e.PDF_PARSE_MAX_MEMORY_MB },
     chunking: {
       chunkSizeTokens: e.CHUNK_SIZE_TOKENS,
       chunkOverlapTokens: e.CHUNK_OVERLAP_TOKENS,

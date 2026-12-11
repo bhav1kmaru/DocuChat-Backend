@@ -10,6 +10,7 @@ import { TokenService } from './modules/auth/tokens.js';
 import { DeletionService } from './modules/documents/deletion.service.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
 import { VersionActivationService } from './modules/documents/versionActivation.service.js';
+import { DocumentExtractor } from './modules/ingestion/extractor.js';
 import { IngestionPipeline } from './modules/ingestion/ingestion.pipeline.js';
 import { UnavailableProcessor, type VersionProcessor } from './modules/ingestion/processor.js';
 import { Reconciler } from './modules/maintenance/reconciler.js';
@@ -33,6 +34,7 @@ export interface Container {
   deletionService: DeletionService;
   storageCleanup: StorageCleanup;
   versionActivation: VersionActivationService;
+  extractor: DocumentExtractor;
   ingestionPipeline: IngestionPipeline;
   reconciler: Reconciler;
   close(): Promise<void>;
@@ -77,6 +79,12 @@ export function createContainer(
   const documentsService = new DocumentsService(pool, storage, ingestionQueue, logger);
   const deletionService = new DeletionService(pool, storageCleanup, ingestionQueue, logger);
   const versionActivation = new VersionActivationService(pool, storageCleanup, logger);
+  const extractor = new DocumentExtractor(storage, {
+    maxPdfPages: config.upload.maxPdfPages,
+    minExtractedChars: config.upload.minExtractedChars,
+    pdfParseTimeoutMs: config.parsing.pdfTimeoutMs,
+    pdfParseMaxMemoryMb: config.parsing.pdfMaxMemoryMb,
+  });
   const ingestionPipeline = new IngestionPipeline(
     pool,
     overrides.processor ?? new UnavailableProcessor(),
@@ -105,6 +113,7 @@ export function createContainer(
     deletionService,
     storageCleanup,
     versionActivation,
+    extractor,
     ingestionPipeline,
     reconciler,
     async close() {

@@ -2,7 +2,7 @@
   "name": "docuchat-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "ViralLens â€“ Chat With Your Documents (backend API + ingestion worker)",
+  "description": "ViralLens \u00c3\u00a2\u00e2\u201a\u00ac\u00e2\u20ac\u0153 Chat With Your Documents (backend API + ingestion worker)",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "dev:worker": "tsx watch src/worker.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "start": "node dist/server.js",
     "start:worker": "node dist/worker.js",
     "typecheck": "tsc --noEmit",
@@ -38,6 +38,7 @@
     "jose": "^6.3.1",
     "multer": "^2.5.0",
     "node-pg-migrate": "^9.0.1",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "pgvector": "^0.3.1",
     "pino": "^10.4.0",
@@ -54,6 +55,7 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.16.0",
+    "pdf-lib": "^1.17.1",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.10.2",
     "supertest": "^7.3.2",
