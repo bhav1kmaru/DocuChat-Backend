@@ -1,5 +1,6 @@
 import type { AppConfig } from './config/env.js';
 import { createPool, type Pool } from './infrastructure/db/pool.js';
+import { OpenAIChatClient, type ChatClient } from './infrastructure/openai/chatClient.js';
 import { OpenAIEmbeddingClient, type EmbeddingClient } from './infrastructure/openai/embeddingClient.js';
 import { createIngestionQueue, type IngestionQueue } from './infrastructure/queue/ingestionQueue.js';
 import { createRedis, type Redis } from './infrastructure/redis/client.js';
@@ -18,6 +19,9 @@ import { DocumentExtractor } from './modules/ingestion/extractor.js';
 import { IngestionPipeline } from './modules/ingestion/ingestion.pipeline.js';
 import type { VersionProcessor } from './modules/ingestion/processor.js';
 import { Reconciler } from './modules/maintenance/reconciler.js';
+import { QueryRewriter } from './modules/rag/queryRewriter.js';
+import { RetrievalRepository } from './modules/rag/retrieval.repository.js';
+import { RetrievalService } from './modules/rag/retrieval.service.js';
 import { StorageCleanup } from './modules/maintenance/storageCleanup.js';
 import { createLogger, type Logger } from './shared/logger.js';
 
@@ -33,6 +37,7 @@ export interface Container {
   storage: StorageProvider;
   ingestionQueue: IngestionQueue;
   embeddingClient: EmbeddingClient;
+  chatClient: ChatClient;
   tokenizer: Tokenizer;
   tokens: TokenService;
   authService: AuthService;
@@ -43,6 +48,7 @@ export interface Container {
   extractor: DocumentExtractor;
   ingestionPipeline: IngestionPipeline;
   reconciler: Reconciler;
+  retrievalService: RetrievalService;
   close(): Promise<void>;
 }
 
@@ -53,6 +59,7 @@ export interface ContainerOverrides {
   storage?: StorageProvider;
   ingestionQueue?: IngestionQueue;
   embeddingClient?: EmbeddingClient;
+  chatClient?: ChatClient;
   processor?: VersionProcessor;
 }
 
@@ -89,6 +96,13 @@ export function createContainer(
       timeoutMs: config.openai.embedTimeoutMs,
       maxRetries: config.openai.embedMaxRetries,
     });
+  const chatClient =
+    overrides.chatClient ??
+    new OpenAIChatClient({
+      apiKey: config.openai.apiKey,
+      timeoutMs: config.openai.chatTimeoutMs,
+      maxRetries: 2,
+    });
   const tokenizer = getTokenizer();
 
   const tokens = new TokenService(config.auth);
@@ -122,6 +136,24 @@ export function createContainer(
     streamingStaleAfterMs: config.maintenance.streamingStaleAfterMs,
   });
 
+  const retrievalService = new RetrievalService(
+    new RetrievalRepository(pool),
+    embeddingClient,
+    new QueryRewriter(
+      chatClient,
+      tokenizer,
+      {
+        model: config.openai.rewriteModel,
+        maxTurns: config.rag.historyMaxTurns,
+        maxTokens: config.rag.historyMaxTokens,
+      },
+      logger,
+    ),
+    tokenizer,
+    config.rag,
+    logger,
+  );
+
   return {
     config,
     logger,
@@ -130,6 +162,7 @@ export function createContainer(
     storage,
     ingestionQueue,
     embeddingClient,
+    chatClient,
     tokenizer,
     tokens,
     authService,
@@ -140,6 +173,7 @@ export function createContainer(
     extractor,
     ingestionPipeline,
     reconciler,
+    retrievalService,
     async close() {
       await ingestionQueue.close().catch(() => undefined);
       await Promise.allSettled([pool.end(), redis.quit()]);
