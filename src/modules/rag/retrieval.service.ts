@@ -45,6 +45,19 @@ export class RetrievalService {
     private readonly logger: Logger,
   ) {}
 
+  /**
+   * Verifies every requested document id belongs to the user (404 otherwise) and counts how many
+   * documents in scope are searchable. Callers use it to reject a request before doing any work.
+   */
+  async checkScope(userId: string, documentIds?: string[] | null) {
+    const ids = documentIds?.length ? [...new Set(documentIds)] : null;
+    const scope = await this.repo.scope(userId, ids);
+    if (ids && scope.total !== ids.length) {
+      throw AppError.notFound(ErrorCode.DOCUMENT_NOT_FOUND, 'Document not found');
+    }
+    return scope;
+  }
+
   async retrieve(input: RetrieveInput, signal?: AbortSignal): Promise<RetrievalResult> {
     const started = Date.now();
     const documentIds = input.documentIds?.length ? [...new Set(input.documentIds)] : null;
@@ -79,10 +92,7 @@ export class RetrievalService {
     };
 
     // 1. Scope. Unknown or foreign document ids are a 404 (existence is not revealed).
-    const scope = await this.repo.scope(input.userId, documentIds);
-    if (documentIds && scope.total !== documentIds.length) {
-      throw AppError.notFound(ErrorCode.DOCUMENT_NOT_FOUND, 'Document not found');
-    }
+    const scope = await this.checkScope(input.userId, documentIds);
     if (scope.ready === 0) return finish({ kind: 'abstain', reason: 'no_documents', diagnostics });
 
     // 2. Standalone query (only when there is history), then its embedding.

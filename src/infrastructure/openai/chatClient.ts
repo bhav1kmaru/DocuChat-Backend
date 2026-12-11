@@ -23,9 +23,16 @@ export interface ChatCompletion {
   usage: ChatUsage;
 }
 
+export type ChatStreamEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'finish'; reason: string | null }
+  | { type: 'usage'; usage: ChatUsage };
+
 /** Chat completions. The model is given no tools: it can only produce text. */
 export interface ChatClient {
   complete(req: ChatRequest, signal?: AbortSignal): Promise<ChatCompletion>;
+  /** Streams text deltas; upstream failures (before or during the stream) throw UpstreamError. */
+  stream(req: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatStreamEvent>;
 }
 
 export interface OpenAIChatOptions {
@@ -58,6 +65,47 @@ export class OpenAIChatClient implements ChatClient {
           completionTokens: res.usage?.completion_tokens ?? 0,
         },
       };
+    } catch (err) {
+      throw toUpstreamError(err);
+    }
+  }
+
+  async *stream(req: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatStreamEvent> {
+    try {
+      const stream = await this.client().chat.completions.create(
+        {
+          model: req.model,
+          messages: req.messages,
+          max_completion_tokens: req.maxTokens,
+          temperature: req.temperature,
+          stream: true,
+          stream_options: { include_usage: true },
+        },
+        { signal, timeout: this.opts.timeoutMs, maxRetries: this.opts.maxRetries },
+      );
+      let finished = false;
+      for await (const chunk of stream) {
+        const choice = chunk.choices[0];
+        const text = choice?.delta?.content;
+        if (text) yield { type: 'delta', text };
+        if (choice?.finish_reason) {
+          finished = true;
+          yield { type: 'finish', reason: choice.finish_reason };
+        }
+        if (chunk.usage) {
+          yield {
+            type: 'usage',
+            usage: {
+              promptTokens: chunk.usage.prompt_tokens,
+              completionTokens: chunk.usage.completion_tokens,
+            },
+          };
+        }
+      }
+      // The SDK ends the iteration quietly when the signal aborts mid-stream. A cut-off answer must
+      // never look like a complete one, so both cases are turned into errors here.
+      signal?.throwIfAborted();
+      if (!finished) throw new UpstreamError('unavailable', undefined, 'stream ended without a finish reason');
     } catch (err) {
       throw toUpstreamError(err);
     }

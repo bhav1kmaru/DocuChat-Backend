@@ -1,11 +1,9 @@
 import type { ChatClient } from '../../infrastructure/openai/chatClient.js';
 import type { Logger } from '../../shared/logger.js';
 import type { Tokenizer } from '../ingestion/chunking/tokenizer.js';
+import { recentTurns, type HistoryTurn } from './history.js';
 
-export interface HistoryTurn {
-  role: 'user' | 'assistant';
-  content: string;
-}
+export type { HistoryTurn } from './history.js';
 
 export interface RewriteResult {
   query: string;
@@ -30,13 +28,6 @@ export const REWRITE_SYSTEM_PROMPT = `You turn the user's latest message into a 
 - Output only the query, on a single line, without quotes.
 - If the latest message is already standalone, output it unchanged.`;
 
-/** Citation markers and the like carry no meaning for search. */
-const stripMarkers = (s: string) =>
-  s
-    .replace(/\s*\[S\d+(?:\s*,\s*S?\d+)*\]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /**
  * Rewrites a follow-up question ("what about for managers?") into a standalone query, so
  * retrieval works on multi-turn conversations. Only called when there is history. The result is
@@ -57,11 +48,11 @@ export class QueryRewriter {
       rewritten: false,
       usage: { promptTokens: 0, completionTokens: 0 },
     };
-    const turns = this.recentTurns(history);
+    const turns = recentTurns(history, this.tokenizer, this.opts);
     if (turns.length === 0) return unchanged;
 
     const conversation = turns
-      .map((t) => `${t.role === 'user' ? 'User' : 'Assistant'}: ${t.content}`)
+      .map((t) => `${t.role === 'user' ? 'User' : 'Assistant'}: ${t.content.replace(/\s+/g, ' ')}`)
       .join('\n');
     try {
       const res = await this.chat.complete(
@@ -97,20 +88,5 @@ export class QueryRewriter {
       );
       return unchanged;
     }
-  }
-
-  /** The most recent turns within the turn and token limits, oldest first. */
-  private recentTurns(history: HistoryTurn[]): HistoryTurn[] {
-    const out: HistoryTurn[] = [];
-    let tokens = 0;
-    for (let i = history.length - 1; i >= 0 && out.length < this.opts.maxTurns; i--) {
-      const content = stripMarkers(history[i]!.content);
-      if (!content) continue;
-      const t = this.tokenizer.count(content);
-      if (tokens + t > this.opts.maxTokens) break;
-      out.unshift({ role: history[i]!.role, content });
-      tokens += t;
-    }
-    return out;
   }
 }

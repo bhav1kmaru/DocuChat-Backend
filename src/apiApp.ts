@@ -7,6 +7,8 @@ import { byEmail, byIp, byUser, createRateLimiter } from './middleware/rateLimit
 import { createSingleFileUpload, translateUploadError } from './middleware/upload.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { ChatController } from './modules/chat/chat.controller.js';
+import { createChatRouter } from './modules/chat/chat.routes.js';
 import { DocumentsController } from './modules/documents/documents.controller.js';
 import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 
@@ -46,6 +48,14 @@ export function buildApiApp(c: Container): Express {
     message: 'Upload limit reached, please try again later',
   });
 
+  const messageLimiter = createRateLimiter(redis, {
+    name: 'chat',
+    windowMs: MINUTE,
+    limit: config.rateLimit.chatPerMin,
+    key: byUser,
+    message: 'Too many messages, please slow down',
+  });
+
   return createApp({
     config,
     logger: c.logger,
@@ -74,6 +84,14 @@ export function buildApiApp(c: Container): Express {
             maxBytes: config.upload.maxBytes,
           }),
           uploadLimiter,
+        }),
+      },
+      {
+        path: '/conversations',
+        router: createChatRouter({
+          controller: new ChatController(c.chatService),
+          requireAuth: auth,
+          messageLimiter,
         }),
       },
     ],

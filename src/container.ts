@@ -6,6 +6,7 @@ import { createIngestionQueue, type IngestionQueue } from './infrastructure/queu
 import { createRedis, type Redis } from './infrastructure/redis/client.js';
 import { createStorage } from './infrastructure/storage/index.js';
 import type { StorageProvider } from './infrastructure/storage/StorageProvider.js';
+import { ChatService } from './modules/chat/chat.service.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { createArgon2Hasher, type PasswordHasher } from './modules/auth/password.js';
 import { TokenService } from './modules/auth/tokens.js';
@@ -49,6 +50,7 @@ export interface Container {
   ingestionPipeline: IngestionPipeline;
   reconciler: Reconciler;
   retrievalService: RetrievalService;
+  chatService: ChatService;
   close(): Promise<void>;
 }
 
@@ -154,6 +156,23 @@ export function createContainer(
     logger,
   );
 
+  const chatService = new ChatService(
+    pool,
+    retrievalService,
+    chatClient,
+    tokenizer,
+    {
+      model: config.openai.chatModel,
+      maxOutputTokens: config.rag.maxOutputTokens,
+      temperature: 0.1,
+      historyMaxTurns: config.rag.historyMaxTurns,
+      historyMaxTokens: config.rag.historyMaxTokens,
+      // Covers retrieval plus a slow stream; well below the reconciler's stale-stream sweep.
+      generationTimeoutMs: config.openai.chatTimeoutMs * 2,
+    },
+    logger,
+  );
+
   return {
     config,
     logger,
@@ -174,6 +193,7 @@ export function createContainer(
     ingestionPipeline,
     reconciler,
     retrievalService,
+    chatService,
     async close() {
       await ingestionQueue.close().catch(() => undefined);
       await Promise.allSettled([pool.end(), redis.quit()]);
