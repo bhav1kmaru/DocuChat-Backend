@@ -114,8 +114,21 @@ const EnvSchema = z
     if (env.NODE_ENV !== 'test' && !env.OPENAI_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'is required' });
     }
-    if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
-      ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'must be true in production' });
+    if (env.NODE_ENV === 'production') {
+      if (!env.COOKIE_SECURE) {
+        ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'must be true in production' });
+      }
+      if (env.LOG_PRETTY) {
+        // pino-pretty is a dev dependency and is not installed in the production image.
+        ctx.addIssue({ code: 'custom', path: ['LOG_PRETTY'], message: 'must be false in production' });
+      }
+      if (env.JWT_SECRET.startsWith('replace-with')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_SECRET'],
+          message: 'is still the .env.example placeholder; generate a random secret',
+        });
+      }
     }
   });
 

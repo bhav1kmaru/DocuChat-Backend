@@ -73,4 +73,15 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/COOKIE_SECURE/);
     expect(() => loadConfig({ ...base, NODE_ENV: 'production', COOKIE_SECURE: 'true' })).not.toThrow();
   });
+
+  it('rejects dev-only settings in production', () => {
+    const prod = { ...base, NODE_ENV: 'production', COOKIE_SECURE: 'true' };
+    expect(() => loadConfig({ ...prod, LOG_PRETTY: 'true' })).toThrow(/LOG_PRETTY/);
+    expect(() => loadConfig({ ...prod, JWT_SECRET: 'replace-with-at-least-32-random-characters' })).toThrow(
+      /JWT_SECRET/,
+    );
+    expect(() =>
+      loadConfig({ ...base, JWT_SECRET: 'replace-with-at-least-32-random-characters' }),
+    ).not.toThrow();
+  });
 });

@@ -105,7 +105,8 @@ export class OpenAIChatClient implements ChatClient {
       // The SDK ends the iteration quietly when the signal aborts mid-stream. A cut-off answer must
       // never look like a complete one, so both cases are turned into errors here.
       signal?.throwIfAborted();
-      if (!finished) throw new UpstreamError('unavailable', undefined, 'stream ended without a finish reason');
+      if (!finished)
+        throw new UpstreamError('unavailable', undefined, 'stream ended without a finish reason');
     } catch (err) {
       throw toUpstreamError(err);
     }

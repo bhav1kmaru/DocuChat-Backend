@@ -1,0 +1,28 @@
+# Public entrypoint. Caddy obtains and renews the HTTPS certificate for {$DOMAIN} automatically.
+#
+#   /api/*, /health, /ready  -> backend API
+#   everything else          -> frontend ({$FRONTEND_UPSTREAM}, default web:3000)
+#
+# One hostname for both keeps requests same-origin: no CORS preflights, and the SameSite=Strict
+# refresh cookie is always sent.
+
+{$DOMAIN} {
+	@backend path /api/* /health /ready
+	handle @backend {
+		# flush_interval -1 streams chat (SSE) responses immediately instead of buffering them.
+		# No `encode` here: compressing an event stream would buffer it.
+		reverse_proxy api:3000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy {$FRONTEND_UPSTREAM}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
